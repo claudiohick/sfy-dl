@@ -1,0 +1,21 @@
+[project]
+name = "spotify_media"
+version = "0.1.0"
+description = "Independent Spotify search and direct audio download module"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "librespot>=0.0.10",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+testpaths = ["tests"]

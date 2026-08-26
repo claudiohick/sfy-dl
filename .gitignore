@@ -1,0 +1,58 @@
+# Ambientes virtuais e pacotes
+.venv/
+venv/
+ENV/
+env/
+__pypackages__/
+
+# Python bytecode e caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Segredos, credenciais e arquivos de sessão
+.env
+.env.local
+.env.*.local
+credentials.json
+
+# Arquivos de mídia baixados
+*.ogg
+*.mp3
+*.m4a
+*.flac
+*.wav
+downloads/
+
+# IDE e editores
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
