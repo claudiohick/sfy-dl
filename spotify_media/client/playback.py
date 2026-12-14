@@ -65,6 +65,22 @@ class SpotifyPlaybackSession:
             self._session = self._create_session_with_retries()
         return self._session
 
+    def reset(self) -> None:
+        """Discard the cached session so the next get_session() call reconnects.
+
+        Call this whenever a network error suggests the session has gone stale
+        (e.g. ConnectionResetError, Bad file descriptor) to force a fresh
+        librespot connection instead of reusing a broken socket.
+        """
+        if self._session is not None:
+            try:
+                self._session.close()
+            except Exception:
+                pass
+            finally:
+                self._session = None
+        logger.debug("Librespot session reset; will reconnect on next get_session() call.")
+
     def close(self) -> None:
         if self._session is not None:
             try:
