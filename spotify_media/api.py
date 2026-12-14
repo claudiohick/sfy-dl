@@ -1,14 +1,15 @@
 import os
 import logging
+import asyncio
+import subprocess
+import sys
 from pathlib import Path
 from .models.track import Track
-from .models.search_result import SearchResult
 from .client.auth import SpotifyWebAuth
 from .client.search import SpotifySearchClient
-from .client.playback import SpotifyPlaybackSession
-from .backends.spotify_playback import PlaybackBackend, LibrespotPlaybackBackend
+from .backends.spotify_playback import PlaybackBackend
 from .storage.output import OutputStorage
-from .errors import SpotifyMediaError
+from .errors import SpotifyDownloadError
 
 logger = logging.getLogger(__name__)
 
@@ -51,11 +52,13 @@ class SpotifyMedia:
         self.search_client = SpotifySearchClient(auth=self.auth)
         self.storage = OutputStorage(default_dir=output_dir)
 
+        self._download_slots = asyncio.Semaphore(1)
+        self._isolated_downloads = backend is None
+        self._credentials_file = credentials_file
         if backend is not None:
             self.backend = backend
         else:
-            session_mgr = SpotifyPlaybackSession(credentials_file=credentials_file)
-            self.backend = LibrespotPlaybackBackend(session_manager=session_mgr)
+            self.backend = None
 
     async def search(
         self,
@@ -111,7 +114,43 @@ class SpotifyMedia:
             output_dir=output_dir,
             extension="ogg",
         )
-        return await self.backend.download_track(
-            track_id=clean_id,
-            destination=dest_path,
-        )
+        if not self._isolated_downloads:
+            return await self.backend.download_track(
+                track_id=clean_id,
+                destination=dest_path,
+            )
+
+        timeout_sec = int(os.environ.get("SPOTIFY_DOWNLOAD_TIMEOUT_SEC", "40"))
+        async with self._download_slots:
+            try:
+                result = await asyncio.to_thread(
+                    subprocess.run,
+                    [sys.executable, "-m", "spotify_media.download_worker", clean_id, str(dest_path)],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    check=False,
+                    env={
+                        **os.environ,
+                        **({"SPOTIFY_CREDENTIALS_FILE": str(self._credentials_file)}
+                           if self._credentials_file else {}),
+                    },
+                )
+            except subprocess.TimeoutExpired as exc:
+                dest_path.unlink(missing_ok=True)
+                raise SpotifyDownloadError(
+                    f"Spotify download timed out after {timeout_sec}s for track '{clean_id}'"
+                ) from exc
+
+            if result.returncode != 0:
+                dest_path.unlink(missing_ok=True)
+                detail = result.stderr.strip()[-1000:] or f"worker exited {result.returncode}"
+                raise SpotifyDownloadError(
+                    f"Spotify download failed for track '{clean_id}': {detail}"
+                )
+
+            if not dest_path.is_file() or dest_path.stat().st_size == 0:
+                raise SpotifyDownloadError(
+                    f"Spotify download returned no audio for track '{clean_id}'"
+                )
+            return dest_path
